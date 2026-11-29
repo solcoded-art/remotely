@@ -191,7 +191,7 @@ export function RemoteSession({ connection, state }: { connection: Connection; s
       <div className="remote-surface" data-rotated={rotated || undefined}>
       {!live && <ConnectionProgress status={state.status} videoReady={videoReady} />}
       {!fullscreen && <div className="session-bar">
-        <p className="session-status" role="status" aria-atomic="true"><span className={cn('status-dot', live && 'online')} aria-hidden="true" /><span className="truncate">{state.session?.name}</span>{live && <span className="sr-only">Session connected</span>}{state.latency !== null && <span className="session-latency">{state.latency} ms</span>}</p>
+        <p className="session-status" role="status" aria-atomic="true"><span className={cn('status-dot', live && 'online')} aria-hidden="true" /><span className="truncate">{state.session?.name}</span>{live && <span className="sr-only">Session connected</span>}{live && state.route === 'TURN relay' && <span className="session-route" title="Connected through your relay server because a direct connection was not possible.">Relayed</span>}{state.latency !== null && <span className="session-latency">{state.latency} ms</span>}</p>
         {tools}
       </div>}
       {!fullscreen && state.rememberOffer && <div className="remember-offer" role="region" aria-label="Skip Mac approval">

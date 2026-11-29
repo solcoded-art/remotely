@@ -26,6 +26,8 @@ const messages = {
 function startupMessage(error) {
   const failures = [error, ...(Array.isArray(error?.errors) ? error.errors : [])];
   for (const failure of failures) {
+    // Fixed texts from ice.cjs; they never include the secret.
+    if (failure?.code === 'ICE_SETTINGS_INVALID') return `Startup failed: ${failure.message}`;
     if (Object.hasOwn(messages, failure?.code)) return `Startup failed: ${messages[failure.code]}`;
     if (failure?.message === 'Connection terminated due to connection timeout') return `Startup failed: ${messages.DATABASE_TIMEOUT}`;
   }
