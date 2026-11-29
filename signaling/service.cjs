@@ -1,7 +1,8 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID, createHmac } = require('node:crypto');
+const { randomUUID } = require('node:crypto');
+const { readIceSettings, iceServers: iceServersFor } = require('./ice.cjs');
 const { WebSocketServer } = require('ws');
 const { createStore } = require('./store.cjs');
 const { createAuthentication, validateAuthenticationSettings, normalizeEmail } = require('./authentication.cjs');
@@ -29,6 +30,14 @@ async function createService(options = {}) {
     } catch { throw Object.assign(new Error('Invalid public origin.'), { code: 'PUBLIC_URL_INVALID' }); }
   }
   validateAuthenticationSettings({ secret: options.authSecret, sendMail: options.sendMail });
+  // A relay misconfiguration must not take sign-in and direct connections down with it.
+  let ice;
+  try { ice = readIceSettings(options.ice || process.env); }
+  catch (error) {
+    if (error.code !== 'ICE_SETTINGS_INVALID') throw error;
+    console.warn(`Relay disabled: ${error.message}`);
+    ice = readIceSettings({});
+  }
   const store = await createStore(options.databaseURL || process.env.DATABASE_URL);
   // Packaged clients are first-party origins, even with a browser-origin override.
   const origins = new Set(['app://macremote', 'capacitor://localhost', ...(options.origins || (process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',').map(value => value.trim()).filter(Boolean) : defaults))]);
@@ -91,15 +100,7 @@ async function createService(options = {}) {
       return data;
     } catch { throw fail(400, 'Expected a JSON object.'); }
   }
-  function iceServers(userId) {
-    const result = [];
-    if (process.env.STUN_URL) result.push({ urls: process.env.STUN_URL });
-    if (process.env.TURN_URLS && process.env.TURN_SECRET) {
-      const username = `${Math.floor(Date.now() / 1000) + 3600}:${userId}`;
-      result.push({ urls: process.env.TURN_URLS.split(','), username, credential: createHmac('sha1', process.env.TURN_SECRET).update(username).digest('base64') });
-    }
-    return result;
-  }
+  const iceServers = userId => iceServersFor(ice, userId);
   const server = http.createServer(async (req, res) => {
     const json = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
     res.setHeader('Cache-Control', 'no-store');

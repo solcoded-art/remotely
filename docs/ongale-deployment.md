@@ -45,7 +45,8 @@ Use Ongale's injected `DATABASE_URL` exactly as provided. Do not add a password,
 | `ALLOWED_ORIGINS` | Optional comma-separated replacement for browser/native origin defaults | Optional |
 | `STUN_URL` | Your relay provider's STUN URL | Recommended across networks |
 | `TURN_URLS` | Comma-separated TURN/TURNS URLs | Recommended across networks |
-| `TURN_SECRET` | Coturn REST shared secret; mark **Secret** in Ongale | With TURN |
+| `TURN_SECRET` | Coturn REST shared secret (32+ characters); mark **Secret** in Ongale | With TURN |
+| `TURN_TTL_SECONDS` | TURN credential lifetime, default 86400; must cover the longest session | Optional |
 
 The packaged client origins `app://macremote` and `capacitor://localhost` remain allowed even when `ALLOWED_ORIGINS` replaces the browser-origin defaults. `PUBLIC_URL` is additionally permitted. Same-origin HTTP and WebSocket requests are accepted when Origin matches the request Host. Public build files are served without requiring an origin allowlist entry; unknown cross-origin API requests remain blocked. The service uses Authorization bearer tokens and authenticates WebSockets with their first message, not query-string tokens. Credentialed responses are `no-store`. `/assets/` contains content-hashed public build files and can be cached.
 
@@ -58,7 +59,7 @@ Read the installed [app-ready skill](../.agents/skills/ongale-app-ready/SKILL.md
 1. Connect `https://mcp.ongale.com/mcp` using [Ongale's connection guide](https://ongale.com/mcp/). Enable app write and database write permissions for deployment. Do not share API tokens in chat.
 2. Read the workspace and existing apps. The Git remote is `git@github.com:solcoded-art/remotely.git`, with `main` as the local branch. Use that repository for push-based deployment after verifying its current remote state.
 3. Create the PostgreSQL database and create the web app from this repository. Bind the database before the first successful startup. If the initial attempt fails while it is unbound, follow `ongale-fix-deploy` and retry after configuration is complete.
-4. Set the actual `PUBLIC_URL`. Configure STUN/TURN if the beta must work across mobile and home networks. Do not treat successful localhost connectivity as internet connectivity.
+4. Set the actual `PUBLIC_URL`. Configure STUN/TURN ([relay guide](turn-relay.md)) if the beta must work across mobile and home networks. Do not treat successful localhost connectivity as internet connectivity.
 5. Follow the deployment job and health check. Verify account creation, same-account device isolation, WebSocket `/ws` upgrade, and reconnect after a release restart. The proxy must pass WebSocket upgrades and long-lived connections; this has not been checked against a live Ongale app.
 6. Enter the resulting HTTPS origin on both native apps. Verify a direct route and a forced TURN relay route with two physical devices.
 

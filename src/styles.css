@@ -217,6 +217,7 @@ button[data-slot="button"] { border-radius: 10px; }
 .session-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .session-status { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: .875rem; font-weight: 550; }
 .session-status .status-dot { margin: 0; flex: none; }
+.session-route { flex: none; border-radius: 999px; padding: 0 .4rem; background: var(--muted); color: var(--muted-foreground); font-size: .6875rem; font-weight: 500; line-height: 1.25rem; }
 .session-latency { flex: none; color: var(--muted-foreground); font-size: .75rem; font-weight: 400; font-variant-numeric: tabular-nums; }
 .session-tools { display: flex; gap: 4px; flex: none; }
 .tool-button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in oklab, var(--card) 88%, transparent); color: var(--foreground); }

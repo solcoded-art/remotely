@@ -181,6 +181,18 @@ impl Drop for Peer {
     }
 }
 
+/// The peer configuration. e2e builds can force TURN-only routes
+/// (`MAC_REMOTE_E2E_RELAY_ONLY=1`) to prove the relay path end to end.
+fn configuration(ice: Vec<RTCIceServer>) -> webrtc::peer_connection::RTCConfiguration {
+    let builder = RTCConfigurationBuilder::new().with_ice_servers(ice);
+    #[cfg(feature = "e2e")]
+    if std::env::var("MAC_REMOTE_E2E_RELAY_ONLY").as_deref() == Ok("1") {
+        crate::log::log("e2e: relay-only ICE");
+        return builder.with_ice_transport_policy(webrtc::peer_connection::RTCIceTransportPolicy::Relay).build();
+    }
+    builder.build()
+}
+
 async fn run(
     ice: Vec<RTCIceServer>,
     events: async_channel::Sender<PeerEvent>,
@@ -198,7 +210,7 @@ async fn run(
         .build();
     let handler = Arc::new(Handler { events: events.clone(), mid: Arc::new(Mutex::new("0".into())), ufrag: Arc::new(Mutex::new(None)) });
     let pc = PeerConnectionBuilder::new()
-        .with_configuration(RTCConfigurationBuilder::new().with_ice_servers(ice).build())
+        .with_configuration(configuration(ice))
         .with_media_engine(media)
         .with_setting_engine(settings)
         .with_interceptor_registry(registry)
