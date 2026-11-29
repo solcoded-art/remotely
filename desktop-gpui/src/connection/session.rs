@@ -625,21 +625,16 @@ impl Connection {
                     _ => {}
                 }
             }
-            PeerEvent::ChannelOpen => {
-                crate::log::log("data channel open: session connected");
-                self.desktop.negotiation_task = None;
-                self.desktop.session_status = Some(SessionStatus::Connected);
-                self.error = None;
-                let offer = self.desktop.remember_plan.as_ref().filter(|p| self.desktop.session.as_ref().is_some_and(|s| s.id == p.session_id)).map(|p| json!({ "action": "remember-offer", "until": p.until, "challenge": p.challenge }));
-                if let Some(offer) = offer {
-                    self.send_data(&offer);
-                }
-                if let Some(encoder) = &self.desktop.encoder {
-                    encoder.request_keyframe();
-                }
-            }
+            PeerEvent::ChannelOpen => self.channel_opened(),
             // Input changes nothing on screen: no redraw per message (errors redraw via report).
-            PeerEvent::ChannelMessage(text) => return self.channel_message(text, cx),
+            PeerEvent::ChannelMessage(text) => {
+                // webrtc-rs can deliver the first message before its open event; a message
+                // on the (DTLS-authenticated, post-approval) channel proves it is open.
+                if self.desktop.session_status == Some(SessionStatus::Negotiating) && self.desktop.peer.is_some() {
+                    self.channel_opened();
+                }
+                return self.channel_message(text, cx);
+            }
             PeerEvent::ChannelClosed => self.end(cx),
         }
         cx.notify();
@@ -676,6 +671,24 @@ impl Connection {
             peer.remote_signal(signal);
         }
         Ok(())
+    }
+
+    /// The data channel is open: the session is connected. Runs once per session.
+    fn channel_opened(&mut self) {
+        if self.desktop.session_status == Some(SessionStatus::Connected) {
+            return;
+        }
+        crate::log::log("data channel open: session connected");
+        self.desktop.negotiation_task = None;
+        self.desktop.session_status = Some(SessionStatus::Connected);
+        self.error = None;
+        let offer = self.desktop.remember_plan.as_ref().filter(|p| self.desktop.session.as_ref().is_some_and(|s| s.id == p.session_id)).map(|p| json!({ "action": "remember-offer", "until": p.until, "challenge": p.challenge }));
+        if let Some(offer) = offer {
+            self.send_data(&offer);
+        }
+        if let Some(encoder) = &self.desktop.encoder {
+            encoder.request_keyframe();
+        }
     }
 
     // ---------- Data channel and driver ----------

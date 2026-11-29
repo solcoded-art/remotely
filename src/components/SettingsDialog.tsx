@@ -1,9 +1,10 @@
 import { useId, useState } from 'react';
-import { Loader2, LogOut, Plus, RotateCcw, Settings2, X } from 'lucide-react';
+import { Loader2, LogOut, Plus, RadioTower, RotateCcw, Settings2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { request } from '@/lib/api';
+import { checkRelay, type RelayCheck, type RelayResult } from '@/lib/relay-check';
 import { hotkeyCombo, hotkeySpoken, MODIFIER_NAME, MODIFIER_SYMBOL, MODIFIERS, SPECIAL_KEYS, type Modifier } from '@/lib/keymap';
 import { preferences, SPEED_RANGE, usePreferences } from '@/lib/preferences';
 import { cn } from '@/lib/utils';
@@ -59,6 +60,34 @@ function HotkeyEditor() {
   </>;
 }
 
+const RESULT_TEXT: Record<RelayResult, string> = { reached: 'Reached', unreachable: 'Not reached', 'not-set': 'Not set up' };
+
+function RelayTest({ auth }: { auth: Auth }) {
+  const [result, setResult] = useState<RelayCheck | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const run = async () => {
+    setBusy(true); setError(''); setResult(null);
+    try { setResult(await checkRelay(auth)); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : 'The relay test could not run.'); }
+    finally { setBusy(false); }
+  };
+  const relayed = result && (result.udp === 'reached' || result.tcp === 'reached');
+  const configured = result && (result.udp !== 'not-set' || result.tcp !== 'not-set');
+  return <>
+    <p className="text-xs leading-6 text-muted-foreground">Checks whether this device can reach your relay server, which carries sessions when the phone and Mac are on different networks. Run it on the network that fails, for example mobile data.</p>
+    <Button type="button" variant="outline" className="justify-self-start" disabled={busy} onClick={run}>{busy ? <Loader2 className="animate-spin" /> : <RadioTower size={14} />}Test relay connection</Button>
+    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    {result && <div role="status" className="grid gap-1 text-sm">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        <dt className="text-muted-foreground">Relay over UDP</dt><dd className={cn(result.udp === 'reached' ? 'text-foreground' : 'text-destructive', result.udp === 'not-set' && 'text-muted-foreground')}>{RESULT_TEXT[result.udp]}</dd>
+        <dt className="text-muted-foreground">Relay over TCP</dt><dd className={cn(result.tcp === 'reached' ? 'text-foreground' : 'text-destructive', result.tcp === 'not-set' && 'text-muted-foreground')}>{RESULT_TEXT[result.tcp]}</dd>
+        <dt className="text-muted-foreground">Public address (STUN)</dt><dd className={cn(result.stun === 'reached' ? 'text-foreground' : 'text-destructive', result.stun === 'not-set' && 'text-muted-foreground')}>{RESULT_TEXT[result.stun]}</dd>
+      </dl>
+      <p className="text-xs leading-6 text-muted-foreground">{!configured ? 'Your account server has no relay configured, so only devices that can reach each other directly can connect.' : relayed ? 'This device can use the relay. Sessions from this network should connect.' : 'This device cannot reach the relay from this network. Check that the relay allows UDP and TCP on port 3478 over both IPv4 and IPv6, or add a TLS relay on port 443.'}</p>
+      {!relayed && result.errors.length > 0 && <p className="text-xs text-muted-foreground">{result.errors.join(' · ')}</p>}
+    </div>}
+  </>;
+}
+
 export function SettingsDialog({ auth, logout }: { auth: Auth; logout(): void }) {
   const { trackpadSpeed } = usePreferences();
   const [confirmEmail, setConfirmEmail] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [confirmDelete, setConfirmDelete] = useState(false);
@@ -75,6 +104,9 @@ export function SettingsDialog({ auth, logout }: { auth: Auth; logout(): void })
           <input aria-label="Trackpad speed" className="min-w-0 flex-1 accent-[var(--primary)]" type="range" min={SPEED_RANGE.min} max={SPEED_RANGE.max} step={SPEED_RANGE.step} value={trackpadSpeed} onChange={event => preferences.setTrackpadSpeed(Number(event.target.value))} />
           <output className="w-10 text-right tabular-nums text-muted-foreground">{trackpadSpeed.toFixed(1)}×</output>
         </label>
+      </Section>
+      <Section title="Connection">
+        <RelayTest auth={auth} />
       </Section>
       <Section title="Shortcuts" action={<Button type="button" variant="ghost" size="sm" onClick={preferences.resetHotkeys}><RotateCcw size={14} />Reset</Button>}>
         <HotkeyEditor />
