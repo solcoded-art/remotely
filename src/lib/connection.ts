@@ -29,6 +29,8 @@ export class Connection {
   private capture: MediaStream | null = null;
   private ice: RTCIceServer[] = [];
   private candidates: RTCIceCandidateInit[] = [];
+  /** Candidate types this phone found for the current peer (host, srflx, relay). */
+  private localTypes = new Set<string>();
   private disposed = false;
   private serial = Promise.resolve();
   private reconnectTimer?: ReturnType<typeof setTimeout>;
@@ -382,9 +384,9 @@ export class Connection {
     this.ice = (await request<{ iceServers: RTCIceServer[] }>(this.auth.service, '/api/ice', { token: this.auth.token })).iceServers;
     if (this.disposed || this.value.session?.id !== id) return;
     const pc = new RTCPeerConnection({ iceServers: this.ice });
-    this.pc = pc; this.candidates = []; this.signalSequence = 0; this.remoteSequence = 0;
+    this.pc = pc; this.candidates = []; this.localTypes = new Set(); this.signalSequence = 0; this.remoteSequence = 0;
     const signal = (value: Signal) => this.sendSignal(value);
-    pc.onicecandidate = event => { if (event.candidate && this.pc === pc) { try { signal({ type: 'ice', candidate: event.candidate.toJSON() }); } catch (error) { this.report(error); } } };
+    pc.onicecandidate = event => { if (event.candidate && this.pc === pc) { this.localTypes.add(event.candidate.type || (/ typ (\w+)/.exec(event.candidate.candidate)?.[1] ?? ''));  try { signal({ type: 'ice', candidate: event.candidate.toJSON() }); } catch (error) { this.report(error); } } };
     pc.ontrack = event => {
       const stream = event.streams[0] || new MediaStream([event.track]);
       this.update({ stream });
@@ -392,7 +394,7 @@ export class Connection {
     };
     pc.onconnectionstatechange = () => {
       if (this.pc !== pc) return;
-      if (pc.connectionState === 'failed') { this.report(Error('Could not connect to your Mac. Check both devices’ internet connections and try again. If it keeps failing across networks, see the setup guide.')); this.end(); }
+      if (pc.connectionState === 'failed') { this.report(Error(this.unreachableRelay() || 'Could not connect to your Mac. Check both devices’ internet connections and try again. If it keeps failing across networks, see the setup guide.')); this.end(); }
       if (pc.connectionState === 'disconnected') this.update({ status: 'negotiating', route: 'Reconnecting peer…' });
       if (pc.connectionState === 'connected' && this.channel?.readyState === 'open') this.update({ status: 'connected' });
     };
@@ -404,7 +406,13 @@ export class Connection {
       await pc.setLocalDescription(offer);
       signal({ type: 'offer', sdp: offer.sdp! });
     } else pc.ondatachannel = event => this.setupChannel(event.channel);
-    this.negotiationTimer = setTimeout(() => { if (this.pc === pc && this.value.status !== 'connected') { this.report(Error('Connection timed out. Check the Mac permissions and both internet connections, then try again. See the setup guide if the devices are on different networks.')); this.end(); } }, 25000);
+    this.negotiationTimer = setTimeout(() => { if (this.pc === pc && this.value.status !== 'connected') { this.report(Error(this.unreachableRelay() || 'Connection timed out. Check the Mac permissions and both internet connections, then try again. See the setup guide if the devices are on different networks.')); this.end(); } }, 25000);
+  }
+  /** A specific reason when a relay is set up but this phone never got a relay address. */
+  private unreachableRelay() {
+    const relayConfigured = this.ice.some(server => (Array.isArray(server.urls) ? server.urls : [server.urls]).some(url => /^turns?:/.test(url)));
+    if (!relayConfigured || this.localTypes.has('relay')) return '';
+    return 'This phone could not reach the relay server from its current network, so it cannot connect from here. Open Settings → Test relay connection for details.';
   }
   private async signal(signal: Signal) {
     const pc = this.pc;

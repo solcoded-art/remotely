@@ -35,7 +35,8 @@ function startCoturn(secret) {
 async function main() {
   const secret = randomBytes(32).toString('hex');
   const relay = startCoturn(secret);
-  process.env.TURN_URLS = `turn:127.0.0.1:${relay.port}?transport=udp`;
+  // TCP is listed but not published, so the phone's relay test must report it unreachable.
+  process.env.TURN_URLS = `turn:127.0.0.1:${relay.port}?transport=udp,turn:127.0.0.1:${relay.port}?transport=tcp`;
   process.env.TURN_SECRET = secret;
   delete process.env.STUN_URL;
 
@@ -89,6 +90,18 @@ async function main() {
   await mac.until(s => s.pins.length === 1, 'Mac pins the phone');
   const connect = phone.getByRole('button', { name: `Connect to ${macName}`, exact: true });
   await expect(connect).toBeEnabled({ timeout: 15000 });
+
+  step('Settings → Test relay connection reports each path');
+  await phone.getByRole('button', { name: 'Settings', exact: true }).click();
+  await phone.getByRole('button', { name: 'Test relay connection', exact: true }).click();
+  const report = phone.getByRole('status').filter({ hasText: 'Relay over UDP' });
+  await expect(report).toBeVisible({ timeout: 20000 });
+  await expect(report.locator('dt:has-text("Relay over UDP") + dd')).toHaveText('Reached');
+  await expect(report.locator('dt:has-text("Relay over TCP") + dd')).toHaveText('Not reached');
+  await expect(report.locator('dt:has-text("Public address (STUN)") + dd')).toHaveText('Not set up');
+  await expect(report).toContainText('This device can use the relay.');
+  await report.screenshot({ path: new URL('../target/e2e/phone-relay-test.png', import.meta.url).pathname });
+  await phone.keyboard.press('Escape');
 
   step('session connects through the relay only');
   await connect.click();
