@@ -1,6 +1,6 @@
 [package]
 name = "mac-remote-gpui"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 publish = false
 description = "Native GPUI build of the Mac Remote desktop companion (milestone 1: sign-in and devices)."
